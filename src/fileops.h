@@ -121,9 +121,10 @@ public:
     Q_INVOKABLE int dropInto(const QList<QUrl> &urls, const QString &folder);
     // The same, and once they've arrived they're placed before or after the
     // item named `anchor` in the folder's "custom" order, under the names
-    // they got. `shown` is every item there, in the order shown.
+    // they got. `shown` is every item there, in the order shown, which has
+    // `foldersFirst` or not.
     Q_INVOKABLE int dropAt(const QList<QUrl> &urls, const QString &folder, const QStringList &shown,
-                           const QString &anchor, bool after);
+                           const QString &anchor, bool after, bool foldersFirst);
     // Whether these can be dropped on `folder`: not onto themselves, and
     // not into the trash, which only Delete fills.
     Q_INVOKABLE bool canDrop(const QList<QUrl> &urls, const QString &folder) const;

@@ -933,9 +933,9 @@ int FileOps::dropInto(const QList<QUrl> &urls, const QString &folder) {
 }
 
 int FileOps::dropAt(const QList<QUrl> &urls, const QString &folder, const QStringList &shown, const QString &anchor,
-                    bool after) {
+                    bool after, bool foldersFirst) {
     return drop(urls, folder, [=, this](const QStringList &made) {
-        const QString unplaced = FolderOrder::insert(folder, shown, made, anchor, after);
+        const QString unplaced = FolderOrder::insert(folder, shown, made, anchor, after, foldersFirst);
         if (!unplaced.isEmpty())
             emit failed(unplaced);
     });

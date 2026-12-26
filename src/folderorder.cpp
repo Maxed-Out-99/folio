@@ -2,6 +2,7 @@
 
 #include "pathwatch.h"
 
+#include <algorithm>
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
@@ -166,7 +167,7 @@ QString FolderOrder::set(const QString &folder, const QStringList &names) {
 }
 
 QString FolderOrder::insert(const QString &folder, const QStringList &shown, const QStringList &arrived,
-                            const QString &anchor, bool after) {
+                            const QString &anchor, bool after, bool foldersFirst) {
     const bool saved = update([&](Orders &orders) {
         const QStringList placed = orders.value(folder);
         QStringList all;
@@ -174,6 +175,10 @@ QString FolderOrder::insert(const QString &folder, const QStringList &shown, con
             if (!placed.contains(name))
                 all << name;
         all << placed;
+        // In the order they're shown, so what's placed lands where it was dropped.
+        if (foldersFirst)
+            std::stable_partition(all.begin(), all.end(),
+                                  [&](const QString &name) { return QFileInfo(QDir(folder).filePath(name)).isDir(); });
         QStringList names;
         int at = -1;
         for (const QString &name : std::as_const(all)) {

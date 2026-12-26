@@ -3197,7 +3197,7 @@ private slots:
         QCOMPARE(FolderOrder::set(root, before), QString());
         FileOps ops;
         const auto drop = [&] {
-            ops.dropAt({QUrl::fromLocalFile(from + "/c.txt")}, root, before, "a.txt", false);
+            ops.dropAt({QUrl::fromLocalFile(from + "/c.txt")}, root, before, "a.txt", false, false);
             return !ops.clash().isEmpty();
         };
         QVERIFY(drop());
@@ -3226,7 +3226,7 @@ private slots:
         // One not placed yet, shown first, stays there.
         QVERIFY(write(from + "/d.txt"));
         QVERIFY(write(root + "/new.txt"));
-        ops.dropAt({QUrl::fromLocalFile(from + "/d.txt")}, root, QStringList{"new.txt"} + FolderOrder::names(root), "a.txt", true);
+        ops.dropAt({QUrl::fromLocalFile(from + "/d.txt")}, root, QStringList{"new.txt"} + FolderOrder::names(root), "a.txt", true, false);
         QTRY_COMPARE(finished.size(), 4);
         QCOMPARE(FolderOrder::names(root), (QStringList{"new.txt", both.first(), "c.txt", "a.txt", "d.txt", "b.txt"}));
     }
@@ -3259,6 +3259,19 @@ private slots:
         QVERIFY(model.fits(folder + file, home.filePath("two"), true));
         model.setFoldersFirst(false);
         QVERIFY(model.fits(folder, home.filePath("b.txt"), true));
+
+        // Saved with the folders last and a file not placed yet, one from
+        // elsewhere still goes right below the folders, where it's dropped.
+        QCOMPARE(FolderOrder::set(home.path(), {"a.txt", "one", "two"}), QString());
+        QTemporaryDir elsewhere;
+        QFile arriving(elsewhere.filePath("c.txt"));
+        QVERIFY(arriving.open(QIODevice::WriteOnly));
+        model.setFoldersFirst(true);
+        const auto shown = [&] { return model.shownNames(); };
+        QTRY_COMPARE(shown(), (QStringList{"one", "two", "b.txt", "a.txt"}));
+        FileOps ops;
+        ops.dropAt({QUrl::fromLocalFile(arriving.fileName())}, home.path(), shown(), "two", true, true);
+        QTRY_COMPARE(shown(), (QStringList{"one", "two", "c.txt", "b.txt", "a.txt"}));
     }
 
     void folderSortsFiveWays()

@@ -21,9 +21,10 @@ public:
     static QString set(const QString &folder, const QStringList &names);
     // Puts `arrived` before or after `anchor`, all of them names in `folder`,
     // where `shown` were in this order. What isn't placed yet shows first, so
-    // it's kept there; without the anchor, nothing is placed.
+    // it's kept there, and with `foldersFirst` so are the folders. Without the
+    // anchor, nothing is placed.
     static QString insert(const QString &folder, const QStringList &shown, const QStringList &arrived,
-                          const QString &anchor, bool after);
+                          const QString &anchor, bool after, bool foldersFirst);
     // An item keeps its place, and a folder its order, under a new name.
     static QString renamed(const QString &from, const QString &to);
     // Another file than the default, for tests.

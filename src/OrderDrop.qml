@@ -119,7 +119,8 @@ DropArea {
         }
         // Placed once it's here, by the name it got: it may wait its turn, or
         // be skipped or kept beside one of the same name.
-        const action = fileOps.dropAt(urls, folder, listing.shownNames(), to.name, to.after)
+        const action = fileOps.dropAt(urls, folder, listing.shownNames(), to.name, to.after,
+                                      listing.foldersFirst)
         if (action === Qt.IgnoreAction) {
             drop.accepted = false
             return
