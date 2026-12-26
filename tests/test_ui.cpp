@@ -618,6 +618,15 @@ private slots:
         QTRY_COMPARE(names(), (QStringList{"a.txt", "d.txt", "b.txt", "dir", "c.txt"}));
         QVERIFY(drag(root + "/c.txt", "a.txt", 0.1));
         QTRY_COMPARE(names(), (QStringList{"c.txt", "a.txt", "d.txt", "b.txt", "dir"}));
+        // With folders first, a folder isn't taken below a file.
+        backend.folder()->setFoldersFirst(true);
+        QTRY_COMPARE(names(), (QStringList{"dir", "c.txt", "a.txt", "d.txt", "b.txt"}));
+        QVERIFY(drag(root + "/dir", "b.txt", 0.9));
+        QTest::qWait(100);
+        QCOMPARE(names(), (QStringList{"dir", "c.txt", "a.txt", "d.txt", "b.txt"}));
+        QCOMPARE(FolderOrder::names(root).last(), QString("dir"));
+        backend.folder()->setFoldersFirst(false);
+        QTRY_COMPARE(names(), (QStringList{"c.txt", "a.txt", "d.txt", "b.txt", "dir"}));
         // From another folder: moved here, and into its place.
         QVERIFY(drag(home.path() + "/other/e.txt", "a.txt", 0.9));
         QTRY_VERIFY(QFile::exists(root + "/e.txt"));

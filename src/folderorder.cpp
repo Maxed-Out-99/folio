@@ -165,6 +165,36 @@ QString FolderOrder::set(const QString &folder, const QStringList &names) {
     return {};
 }
 
+QString FolderOrder::insert(const QString &folder, const QStringList &shown, const QStringList &arrived,
+                            const QString &anchor, bool after) {
+    const bool saved = update([&](Orders &orders) {
+        const QStringList placed = orders.value(folder);
+        QStringList all;
+        for (const QString &name : shown)
+            if (!placed.contains(name))
+                all << name;
+        all << placed;
+        QStringList names;
+        int at = -1;
+        for (const QString &name : std::as_const(all)) {
+            const bool moving = arrived.contains(name);
+            if (name == anchor)
+                at = int(names.size()) + (after && !moving ? 1 : 0);
+            if (!moving)
+                names << name;
+        }
+        if (at < 0)
+            return;
+        for (const QString &name : arrived)
+            names.insert(at++, name);
+        orders.insert(folder, names);
+    });
+    if (!saved)
+        return problem();
+    instance().announce();
+    return {};
+}
+
 QString FolderOrder::renamed(const QString &from, const QString &to) {
     const QFileInfo before(from), after(to);
     const QString folder = before.absolutePath();

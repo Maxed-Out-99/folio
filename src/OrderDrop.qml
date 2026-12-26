@@ -28,8 +28,13 @@ DropArea {
         return y >= last.y + last.height || (grid && past) ? last : null
     }
 
-    // Which item (x, y) is at the edge of, and which side of it.
-    function slotAt(x, y) {
+    // What's held over the view, once taken: the places it can't stay in are
+    // left to what's under them.
+    property var held: []
+
+    // Which item (x, y) is at the edge of, and which side of it, when `urls`
+    // can go there.
+    function slotAt(x, y, urls) {
         if (!view || !view.contentItem)
             return null
         const at = area.mapToItem(view.contentItem, x, y)
@@ -48,8 +53,10 @@ DropArea {
         // After an open folder come its own items, not this folder's.
         if (after && item.expanded === true)
             return null
+        if (urls.length > 0 && !listing.fits(urls, item.path, after))
+            return null
         const corner = view.contentItem.mapToItem(area, item.x, item.y)
-        return { path: item.path, after: after,
+        return { path: item.path, name: item.path.slice(item.path.lastIndexOf("/") + 1), after: after,
                  x: grid ? corner.x + (after !== mirrored ? item.width : 0) : corner.x,
                  y: grid ? corner.y : corner.y + (after ? item.height : 0),
                  length: grid ? item.height : item.width }
@@ -58,7 +65,7 @@ DropArea {
     containmentMask: QtObject {
         function contains(point: point) : bool {
             return point.x >= 0 && point.y >= 0 && point.x < area.width && point.y < area.height
-                && area.slotAt(point.x, point.y) !== null
+                && area.slotAt(point.x, point.y, area.held) !== null
         }
     }
 
@@ -66,27 +73,24 @@ DropArea {
         return drag.hasUrls && (listing.holds(drag.urls) || fileOps.canDrop(drag.urls, folder))
     }
 
-    function place(urls, to) {
-        const problem = listing.place(urls, to.path, to.after)
-        if (problem.length > 0)
-            backend.showMessage(problem)
-    }
-
     // From another folder, what a drop would do is said as in FolderDrop.
     property bool hinting: false
     function letGo() {
         slot = null
+        held = []
         if (hinting)
             fileOps.leaveDrop(folder)
         hinting = false
     }
     function hover(drag) {
-        drag.accepted = takes(drag)
+        const at = takes(drag) ? slotAt(drag.x, drag.y, drag.urls) : null
+        drag.accepted = at !== null
         if (!drag.accepted) {
             letGo()
             return
         }
-        slot = slotAt(drag.x, drag.y)
+        slot = at
+        held = drag.urls
         if (!hinting && !listing.holds(drag.urls)) {
             hinting = true
             fileOps.hoverDrop(drag.urls, folder)
@@ -98,7 +102,7 @@ DropArea {
     onEnabledChanged: letGo()
     onFolderChanged: slot = null
     onDropped: (drop) => {
-        const to = slotAt(drop.x, drop.y)
+        const to = slotAt(drop.x, drop.y, drop.urls)
         letGo()
         if (!to || !takes(drop)) {
             drop.accepted = false
@@ -106,18 +110,20 @@ DropArea {
         }
         const urls = drop.urls
         if (listing.holds(urls)) {
-            place(urls, to)
+            const problem = listing.place(urls, to.path, to.after)
+            if (problem.length > 0)
+                backend.showMessage(problem)
             // Nothing moved on disk, so the source mustn't hear of a move.
             drop.accept(drop.supportedActions & Qt.CopyAction ? Qt.CopyAction : Qt.IgnoreAction)
             return
         }
-        // Its place is kept first, for when it arrives.
-        const action = fileOps.dropInto(urls, folder)
+        // Placed once it's here, by the name it got: it may wait its turn, or
+        // be skipped or kept beside one of the same name.
+        const action = fileOps.dropAt(urls, folder, listing.shownNames(), to.name, to.after)
         if (action === Qt.IgnoreAction) {
             drop.accepted = false
             return
         }
-        place(urls, to)
         const moved = action === Qt.MoveAction
         drop.accept(moved && (drop.supportedActions & Qt.MoveAction) ? Qt.MoveAction
                     : drop.supportedActions & Qt.CopyAction ? Qt.CopyAction
@@ -136,7 +142,7 @@ DropArea {
             const next = Math.max(top, Math.min(top + area.view.contentHeight - area.height, area.view.contentY + step))
             if (next !== area.view.contentY) {
                 area.view.contentY = next
-                area.slot = area.slotAt(area.drag.x, area.drag.y)
+                area.slot = area.slotAt(area.drag.x, area.drag.y, area.held)
             }
         }
     }

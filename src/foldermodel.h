@@ -152,7 +152,12 @@ public:
     bool placeable() const { return expandable() && m_filter.isEmpty(); }
     // Whether every one of `urls` is directly in this folder.
     Q_INVOKABLE bool holds(const QList<QUrl> &urls) const;
-    // Puts `urls` before or after the item at `anchor` in the "custom" order.
+    // Whether `urls` would stay before or after the item at `anchor`: with
+    // folders first, a folder can't go below a file, nor a file above a folder.
+    Q_INVOKABLE bool fits(const QList<QUrl> &urls, const QString &anchor, bool after) const;
+    // Every item's name, in the order shown, without what's in open folders.
+    Q_INVOKABLE QStringList shownNames() const;
+    // Puts `urls`, all of them here, before or after the item at `anchor` in the "custom" order.
     // Returns why it couldn't be saved, or nothing.
     Q_INVOKABLE QString place(const QList<QUrl> &urls, const QString &anchor, bool after);
     Q_INVOKABLE void setExpanded(int row, bool expanded);

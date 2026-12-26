@@ -19,6 +19,11 @@ public:
     static QStringList names(const QString &folder);
     // Both save the file, and say why when they can't: it's left as it was.
     static QString set(const QString &folder, const QStringList &names);
+    // Puts `arrived` before or after `anchor`, all of them names in `folder`,
+    // where `shown` were in this order. What isn't placed yet shows first, so
+    // it's kept there; without the anchor, nothing is placed.
+    static QString insert(const QString &folder, const QStringList &shown, const QStringList &arrived,
+                          const QString &anchor, bool after);
     // An item keeps its place, and a folder its order, under a new name.
     static QString renamed(const QString &from, const QString &to);
     // Another file than the default, for tests.

@@ -3175,6 +3175,92 @@ private slots:
         QTRY_COMPARE(names(), (QStringList{"a.txt", "b.txt", "c.txt"}));
     }
 
+    // Dropped from another folder, only what arrived is placed, by the name
+    // it got: one skipped leaves the item of its name where it is.
+    void customOrderPlacesOnlyWhatArrived()
+    {
+        QTemporaryDir home, data;
+        const auto restoreData = dataHomeAt(data.path());
+        const QString root = home.filePath("files"), from = home.filePath("other");
+        QDir().mkpath(root);
+        QDir().mkpath(from);
+        const auto write = [](const QString &path) {
+            QFile out(path);
+            return out.open(QIODevice::WriteOnly) && out.write("x") == 1;
+        };
+        const QStringList before{"a.txt", "b.txt", "c.txt"};
+        for (const QString &name : before)
+            QVERIFY(write(root + '/' + name));
+        QVERIFY(write(from + "/c.txt"));
+        FolderOrder::setFile(home.filePath("order.json"));
+        const auto restore = qScopeGuard([] { FolderOrder::setFile({}); });
+        QCOMPARE(FolderOrder::set(root, before), QString());
+        FileOps ops;
+        const auto drop = [&] {
+            ops.dropAt({QUrl::fromLocalFile(from + "/c.txt")}, root, before, "a.txt", false);
+            return !ops.clash().isEmpty();
+        };
+        QVERIFY(drop());
+        QCOMPARE(FolderOrder::names(root), before);
+        QSignalSpy finished(&ops, &FileOps::jobFinished);
+        ops.answerClash("skip", false);
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(FolderOrder::names(root), before);
+
+        QVERIFY(drop());
+        ops.answerClash("keep", false);
+        QTRY_COMPARE(finished.size(), 2);
+        const QStringList both = FolderOrder::names(root);
+        QCOMPARE(both.size(), 4);
+        QCOMPARE(both.mid(1), before);
+        QVERIFY(both.first() != "c.txt" && QFile::exists(root + '/' + both.first()));
+
+        QVERIFY(write(from + "/c.txt"));
+        QVERIFY(drop());
+        QSignalSpy failed(&ops, &FileOps::failed);
+        ops.answerClash("replace", false);
+        QTRY_COMPARE(finished.size(), 3);
+        QVERIFY2(failed.isEmpty(), failed.isEmpty() ? "" : qPrintable(failed.first().first().toString()));
+        QCOMPARE(FolderOrder::names(root), (QStringList{both.first(), "c.txt", "a.txt", "b.txt"}));
+
+        // One not placed yet, shown first, stays there.
+        QVERIFY(write(from + "/d.txt"));
+        QVERIFY(write(root + "/new.txt"));
+        ops.dropAt({QUrl::fromLocalFile(from + "/d.txt")}, root, QStringList{"new.txt"} + FolderOrder::names(root), "a.txt", true);
+        QTRY_COMPARE(finished.size(), 4);
+        QCOMPARE(FolderOrder::names(root), (QStringList{"new.txt", both.first(), "c.txt", "a.txt", "d.txt", "b.txt"}));
+    }
+
+    void customOrderKeepsFoldersFirst()
+    {
+        QTemporaryDir home;
+        QDir().mkpath(home.filePath("one"));
+        QDir().mkpath(home.filePath("two"));
+        for (const char *name : {"a.txt", "b.txt"}) {
+            QFile out(home.filePath(name));
+            QVERIFY(out.open(QIODevice::WriteOnly));
+        }
+        QTemporaryDir saved;
+        FolderOrder::setFile(saved.filePath("order.json"));
+        const auto restore = qScopeGuard([] { FolderOrder::setFile({}); });
+        QCOMPARE(FolderOrder::set(home.path(), {"one", "two", "a.txt", "b.txt"}), QString());
+        FolderModel model;
+        model.setPath(home.path(), "custom", true);
+        QTRY_COMPARE(model.count(), 4);
+        const QList<QUrl> folder{QUrl::fromLocalFile(home.filePath("one"))}, file{QUrl::fromLocalFile(home.filePath("b.txt"))};
+        QVERIFY(model.fits(folder, home.filePath("two"), true));
+        QVERIFY(model.fits(folder, home.filePath("a.txt"), false));
+        QVERIFY(!model.fits(folder, home.filePath("a.txt"), true));
+        QVERIFY(!model.fits(folder, home.filePath("b.txt"), true));
+        QVERIFY(model.fits(file, home.filePath("a.txt"), false));
+        QVERIFY(model.fits(file, home.filePath("two"), true));
+        QVERIFY(!model.fits(file, home.filePath("two"), false));
+        QVERIFY(!model.fits(folder + file, home.filePath("one"), false));
+        QVERIFY(model.fits(folder + file, home.filePath("two"), true));
+        model.setFoldersFirst(false);
+        QVERIFY(model.fits(folder, home.filePath("b.txt"), true));
+    }
+
     void folderSortsFiveWays()
     {
         QVector<FolderModel::Entry> e(5);

@@ -2422,6 +2422,42 @@ bool FolderModel::holds(const QList<QUrl> &urls) const {
     return true;
 }
 
+bool FolderModel::fits(const QList<QUrl> &urls, const QString &anchor, bool after) const {
+    if (!m_foldersFirst)
+        return true;
+    bool folders = false, files = false;
+    for (const QUrl &url : urls)
+        (QFileInfo(url.toLocalFile()).isDir() ? folders : files) = true;
+    // The items the slot is between.
+    const Entry *above = nullptr, *below = nullptr;
+    bool found = false;
+    for (const Entry &e : m_entries) {
+        if (e.depth > 0)
+            continue;
+        if (found) {
+            below = &e;
+            break;
+        }
+        if (e.path == anchor) {
+            found = true;
+            if (!after) {
+                below = &e;
+                break;
+            }
+        }
+        above = &e;
+    }
+    return found && (!folders || !above || above->isDir) && (!files || !below || !below->isDir);
+}
+
+QStringList FolderModel::shownNames() const {
+    QStringList names;
+    for (const Entry &e : m_entries)
+        if (e.depth == 0)
+            names << QFileInfo(e.path).fileName();
+    return names;
+}
+
 QString FolderModel::place(const QList<QUrl> &urls, const QString &anchor, bool after) {
     if (!placeable() || m_loading)
         return {};
