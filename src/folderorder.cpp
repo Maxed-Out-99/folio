@@ -175,23 +175,46 @@ QString FolderOrder::insert(const QString &folder, const QStringList &shown, con
             if (!placed.contains(name))
                 all << name;
         all << placed;
-        // In the order they're shown, so what's placed lands where it was dropped.
+        // Where it was dropped is judged in the order shown, which with folders
+        // first isn't the order saved: grouping mustn't be written down.
+        const auto group = [&](const QString &name) { return foldersFirst && QFileInfo(QDir(folder).filePath(name)).isDir(); };
+        QStringList view = all;
         if (foldersFirst)
-            std::stable_partition(all.begin(), all.end(),
-                                  [&](const QString &name) { return QFileInfo(QDir(folder).filePath(name)).isDir(); });
-        QStringList names;
-        int at = -1;
-        for (const QString &name : std::as_const(all)) {
+            std::stable_partition(view.begin(), view.end(), group);
+        QStringList before, behind;
+        bool found = false;
+        for (const QString &name : std::as_const(view)) {
             const bool moving = arrived.contains(name);
-            if (name == anchor)
-                at = int(names.size()) + (after && !moving ? 1 : 0);
+            const bool here = name == anchor;
+            if (here)
+                found = true;
             if (!moving)
-                names << name;
+                (!found || (here && after) ? before : behind) << name;
         }
-        if (at < 0)
+        if (!found)
             return;
+        QStringList names = all;
         for (const QString &name : arrived)
-            names.insert(at++, name);
+            names.removeAll(name);
+        // Each lands beside the nearest of its own kind, as only those show
+        // next to it while folders are first.
+        for (const bool dirs : {true, false}) {
+            QStringList kind;
+            for (const QString &name : arrived)
+                if (group(name) == dirs)
+                    kind << name;
+            if (kind.isEmpty())
+                continue;
+            int at = int(names.size());
+            const auto next = std::find_if(behind.cbegin(), behind.cend(), [&](const QString &n) { return group(n) == dirs; });
+            const auto last = std::find_if(before.crbegin(), before.crend(), [&](const QString &n) { return group(n) == dirs; });
+            if (next != behind.cend())
+                at = int(names.indexOf(*next));
+            else if (last != before.crend())
+                at = int(names.indexOf(*last)) + 1;
+            for (const QString &name : std::as_const(kind))
+                names.insert(at++, name);
+        }
         orders.insert(folder, names);
     });
     if (!saved)

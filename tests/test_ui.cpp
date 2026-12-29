@@ -812,6 +812,71 @@ private slots:
         QTRY_VERIFY(!picture(index).isEmpty() && picture(index) != before);
     }
 
+    void openedFolderKeepsItsItemsInCustomOrder()
+    {
+        QTemporaryDir home;
+        QVERIFY(QDir(home.path()).mkpath("files/dir"));
+        const QString root = home.filePath("files");
+        write(root + "/dir/p.txt", "x");
+        write(root + "/dir/q.txt", "x");
+        FolderOrder::setFile(home.filePath("order.json"));
+        const auto restore = qScopeGuard([] { FolderOrder::setFile({}); });
+        Theme theme;
+        Backend backend;
+        FileOps fileOps;
+        backend.navigate(root);
+        backend.folder()->setSortMode("custom");
+        QTRY_VERIFY(!backend.folder()->loading());
+        backend.folder()->setExpanded(0, true);
+        QTRY_COMPARE(backend.folder()->count(), 3);
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("fileOps", &fileOps);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            Window {
+                width: 400; height: 300; visible: true
+                ListView {
+                    id: list; anchors.fill: parent; model: backend.folder
+                    delegate: Item {
+                        required property string path
+                        required property bool isDir
+                        required property int depth
+                        width: 400; height: 30
+                    }
+                }
+                FolderDrop { id: behind; anchors.fill: parent; folder: backend.path; items: list }
+                function takes(y, url) { return behind.takes({x: 10, y: y, urls: [url]}) }
+            }
+        )", QUrl::fromLocalFile(sourceFolder() + "/OpenedFolderTest.qml"));
+        std::unique_ptr<QObject> made(component.create());
+        QVERIFY2(made, qPrintable(component.errorString()));
+        QVERIFY(QTest::qWaitForWindowExposed(qobject_cast<QQuickWindow *>(made.get())));
+        const auto takes = [&](int y) {
+            QVariant taken;
+            QMetaObject::invokeMethod(made.get(), "takes", Q_RETURN_ARG(QVariant, taken), Q_ARG(QVariant, y),
+                                      Q_ARG(QVariant, QUrl::fromLocalFile(root + "/dir/q.txt")));
+            return taken.toBool();
+        };
+        // Over a fellow item of dir it stays put; past the last, it moves out.
+        QTRY_VERIFY(takes(200));
+        QVERIFY(!takes(45));
+    }
+
+    void droppedItemsDontWriteDownFoldersFirst()
+    {
+        QTemporaryDir home;
+        QVERIFY(QDir(home.path()).mkpath("files/Work"));
+        const QString root = home.filePath("files");
+        FolderOrder::setFile(home.filePath("order.json"));
+        const auto restore = qScopeGuard([] { FolderOrder::setFile({}); });
+        QCOMPARE(FolderOrder::set(root, {"a.txt", "Work", "b.txt"}), QString());
+        QCOMPARE(FolderOrder::insert(root, {"Work", "a.txt", "b.txt"}, {"x.txt"}, "a.txt", true, true), QString());
+        QCOMPARE(FolderOrder::names(root), QStringList({"a.txt", "Work", "x.txt", "b.txt"}));
+    }
+
     void columnsShowEachFolderInItsOwnOrder()
     {
         QTemporaryDir home;
